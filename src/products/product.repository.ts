@@ -1,6 +1,13 @@
 // Repositorio SQL de "products" y su histórico de precios (consultas parametrizadas a mano).
 import type { Pool } from '../shared/db.ts';
-import type { PriceReading, PriceReadingInput, Product, ProductInput } from './product.model.ts';
+import type {
+  PriceReading,
+  PriceReadingInput,
+  Product,
+  ProductInput,
+  ProductListQuery,
+  ProductPatchInput,
+} from './product.model.ts';
 
 type ProductRow = {
   id: number;
@@ -47,23 +54,18 @@ function toPriceReading(row: PriceReadingRow): PriceReading {
 
 export function createProductRepository(pool: Pool) {
   return {
-    async list(category?: string): Promise<Product[]> {
-      if (category) {
-        const { rows } = await pool.query<ProductRow>(
-          `SELECT ${PRODUCT_COLUMNS}
-           FROM products
-           WHERE category = $1
-           ORDER BY updated_at DESC, id DESC
-           LIMIT 200`,
-          [category],
-        );
-        return rows.map(toProduct);
-      }
+    async list(filters: Partial<ProductListQuery> = {}): Promise<Product[]> {
+      const limit = filters.limit ?? 200;
+      const offset = filters.offset ?? 0;
       const { rows } = await pool.query<ProductRow>(
         `SELECT ${PRODUCT_COLUMNS}
          FROM products
+         WHERE ($1::text IS NULL OR category = $1)
+           AND ($2::int IS NULL OR store_id = $2)
+           AND ($3::text IS NULL OR name ILIKE '%' || $3 || '%')
          ORDER BY updated_at DESC, id DESC
-         LIMIT 200`,
+         LIMIT $4 OFFSET $5`,
+        [filters.category ?? null, filters.storeId ?? null, filters.search ?? null, limit, offset],
       );
       return rows.map(toProduct);
     },
@@ -94,6 +96,30 @@ export function createProductRepository(pool: Pool) {
          WHERE id = $1
          RETURNING ${PRODUCT_COLUMNS}`,
         [id, input.storeId, input.name, input.productUrl, input.category, input.currentPrice],
+      );
+      const row = rows[0];
+      return row ? toProduct(row) : null;
+    },
+
+    async patch(id: number, input: ProductPatchInput): Promise<Product | null> {
+      const { rows } = await pool.query<ProductRow>(
+        `UPDATE products
+         SET store_id      = COALESCE($2, store_id),
+             name          = COALESCE($3, name),
+             product_url   = COALESCE($4, product_url),
+             category      = COALESCE($5, category),
+             current_price = COALESCE($6, current_price),
+             updated_at    = now()
+         WHERE id = $1
+         RETURNING ${PRODUCT_COLUMNS}`,
+        [
+          id,
+          input.storeId ?? null,
+          input.name ?? null,
+          input.productUrl ?? null,
+          input.category ?? null,
+          input.currentPrice ?? null,
+        ],
       );
       const row = rows[0];
       return row ? toProduct(row) : null;
