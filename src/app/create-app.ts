@@ -7,6 +7,12 @@ import express, { type ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
 import type { Pool } from '../shared/db.ts';
 import { logger } from '../shared/logger.ts';
+import { createAlertRepository } from '../alerts/alert.repository.ts';
+import { createAlertRouter } from '../alerts/alert.routes.ts';
+import { createProductRepository } from '../products/product.repository.ts';
+import { createProductRouter } from '../products/product.routes.ts';
+import { createStoreRepository } from '../stores/store.repository.ts';
+import { createStoreRouter } from '../stores/store.routes.ts';
 import { createTaskRepository } from '../tasks/task.repository.ts';
 import { createTaskRouter } from '../tasks/task.routes.ts';
 
@@ -15,6 +21,16 @@ const webDist = path.resolve(import.meta.dirname, '../../dist/web');
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof ZodError) {
     res.status(400).json({ error: 'Datos no válidos', issues: error.issues });
+    return;
+  }
+  const pgCode =
+    typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : undefined;
+  if (pgCode === '23505') {
+    res.status(409).json({ error: 'El registro ya existe' });
+    return;
+  }
+  if (pgCode === '23503') {
+    res.status(400).json({ error: 'Referencia inválida' });
     return;
   }
   logger.error('Error no controlado', error);
@@ -36,7 +52,10 @@ export function createApp({ pool }: { pool: Pool }) {
     res.json({ status: 'ok' });
   });
 
-  // Una línea por funcionalidad. Cuando agregues src/sales, aquí va /api/sales.
+  // Una línea por funcionalidad del negocio (screaming architecture).
+  app.use('/api/stores', createStoreRouter(createStoreRepository(pool)));
+  app.use('/api/products', createProductRouter(createProductRepository(pool)));
+  app.use('/api/alerts', createAlertRouter(createAlertRepository(pool)));
   app.use('/api/tasks', createTaskRouter(createTaskRepository(pool)));
 
   app.use('/api', (_req, res) => {

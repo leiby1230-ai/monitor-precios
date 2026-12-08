@@ -8,44 +8,50 @@ Este proyecto usa **screaming architecture** (arquitectura que grita): al abrir 
 > *baño*, la estructura de un sistema debe gritar *ventas*, *inventario*, *clientes*, no
 > *controllers*, *models*, *services*.
 
-## Estructura
+## Estructura de PrecioAlerta (H2.1)
+
+La carpeta `src/` está organizada por funcionalidades del negocio de **Monitor de Precios (PrecioAlerta)** y no por capas técnicas (`controllers/`, `models/`, `services/` están prohibidas y verificadas automáticamente por `tests/unit/architecture.test.ts`):
 
 ```
 src/
-├── tasks/                  ← FUNCIONALIDAD de ejemplo: reemplázala por las tuyas
-│   ├── task.model.ts       tipos + validación Zod (los usan la API y el frontend)
-│   ├── task.repository.ts  SQL escrito a mano y parametrizado
-│   ├── task.routes.ts      endpoints HTTP de la funcionalidad
-│   ├── task.api.ts         llamadas del frontend a esos endpoints
-│   └── task.view.ts        pantalla (DOM)
-├── shared/                 ← lo técnico y reutilizable, sin reglas de ningún negocio
+├── stores/                     ← Tiendas en línea monitoreadas (/api/stores)
+│   ├── store.model.ts          tipos estrictos TypeScript + validación Zod
+│   ├── store.repository.ts     SQL parametrizado sobre tabla stores
+│   ├── store.routes.ts         CRUD HTTP de tiendas
+│   ├── store.api.ts            cliente HTTP del frontend
+│   └── store.view.ts           vista DOM segura (textContent)
+├── products/                   ← Catálogo de productos e histórico de precios (/api/products)
+│   ├── product.model.ts        tipos Product, PriceReading y esquemas Zod
+│   ├── product.repository.ts   SQL parametrizado sobre products y price_history
+│   ├── product.routes.ts       CRUD de productos y lecturas de precio (/:id/history)
+│   ├── product.api.ts          cliente HTTP del frontend
+│   └── product.view.ts         vista DOM segura del catálogo
+├── alerts/                     ← Alertas por precio objetivo/umbral (/api/alerts)
+│   ├── alert.model.ts          tipos Alert y esquemas Zod (AlertInput, AlertUpdateInput)
+│   ├── alert.repository.ts     SQL parametrizado sobre alerts (con consistencia triggered_at)
+│   ├── alert.routes.ts         CRUD HTTP de alertas y filtro ?pending=true
+│   ├── alert.api.ts            cliente HTTP del frontend
+│   └── alert.view.ts           vista DOM segura de alertas
+├── tasks/                      ← Funcionalidad de ejemplo de la plantilla base
+├── shared/                     ← Infraestructura reutilizable (sin dependencias de negocio)
 │   ├── config.ts  db.ts  logger.ts  http-client.ts  operation-log.ts
-│   ├── structures/         tus estructuras de datos (E3): pila, lista, cola, tabla hash
-│   └── algorithms/         tus algoritmos (E4): ordenamiento, búsqueda, benchmark
-└── app/                    ← arranque: conecta las funcionalidades
-    ├── server.ts           arranca la API y maneja las señales (SIGINT, SIGTERM)
-    ├── create-app.ts       monta las rutas de cada funcionalidad
-    └── web/                index.html, main.ts (arranca las pantallas), styles.css
+│   ├── structures/             estructuras de datos propias (E3)
+│   └── algorithms/             algoritmos de ordenamiento y búsqueda propios (E4)
+└── app/                        ← Arranque: conecta las funcionalidades
+    ├── server.ts               arranca la API y maneja señales (SIGINT, SIGTERM)
+    ├── create-app.ts           monta /api/stores, /api/products, /api/alerts y /api/tasks
+    └── web/                    index.html, main.ts, styles.css
 ```
 
-## Cómo se ve en un producto real
+## Cómo se ve en PrecioAlerta
 
-Ejemplo, proyecto 1 · *Punto de venta para bodega*:
+Sin abrir un solo archivo interno, la raíz de `src/` comunica directamente el dominio del producto: **tiendas (`stores`)**, **productos e histórico (`products`)** y **alertas por umbral (`alerts`)**. Cada funcionalidad encapsula su contrato de datos (`*.model.ts`), su acceso SQL (`*.repository.ts`), su API Express (`*.routes.ts`), su cliente web (`*.api.ts`) y su vista (`*.view.ts`).
 
-```
-src/
-├── products/      catálogo, código de barras, precios
-├── inventory/     existencias, entradas, ajustes
-├── sales/         venta, carrito, deshacer (usa shared/structures/stack.ts)
-├── customers/     clientes y su historial
-├── reports/       reporte de ventas con JOIN y gráfico en Canvas
-├── auth/          registro, inicio de sesión y roles
-├── shared/
-└── app/
-```
-
-Sin leer una línea de código se sabe que es un sistema de ventas. Con capas técnicas
-(`controllers/`, `models/`, `services/`) podría ser cualquier cosa.
+| Funcionalidad | Carpeta | Endpoint base | Tablas SQL |
+| --- | --- | --- | --- |
+| Tiendas monitoreadas | `src/stores/` | `/api/stores` | `stores` |
+| Productos e histórico de precios | `src/products/` | `/api/products` | `products`, `price_history` |
+| Alertas por umbral | `src/alerts/` | `/api/alerts` | `alerts` |
 
 ## Reglas
 
@@ -72,16 +78,26 @@ Sin leer una línea de código se sabe que es un sistema de ventas. Con capas t�
 6. `sale.api.ts` y `sale.view.ts`: la pantalla. Arráncala en `src/app/web/main.ts`.
 7. Pruebas en `tests/integration/sales.api.test.ts`.
 
-## Diagrama
+## Diagrama de flujo y dependencias
 
 ```mermaid
 flowchart LR
-  U[Navegador] -->|HTTP| W[app/web<br/>main.ts]
-  W --> V[funcionalidad/*.view.ts<br/>*.api.ts]
-  V -->|fetch /api| R[funcionalidad/*.routes.ts]
-  R --> P[funcionalidad/*.repository.ts]
-  P -->|SQL parametrizado| D[(PostgreSQL)]
-  R -. usa .-> S[shared/<br/>structures · algorithms · logger]
+  U[Navegador] -->|HTTP| W["app/web (main.ts)"]
+  W --> VS["stores/*.view.ts · *.api.ts"]
+  W --> VP["products/*.view.ts · *.api.ts"]
+  W --> VA["alerts/*.view.ts · *.api.ts"]
+  VS -->|fetch /api/stores| RS["stores/store.routes.ts"]
+  VP -->|fetch /api/products| RP["products/product.routes.ts"]
+  VA -->|fetch /api/alerts| RA["alerts/alert.routes.ts"]
+  RS --> PS["stores/store.repository.ts"]
+  RP --> PP["products/product.repository.ts"]
+  RA --> PA["alerts/alert.repository.ts"]
+  PS -->|SQL parametrizado| D[(PostgreSQL)]
+  PP -->|SQL parametrizado| D
+  PA -->|SQL parametrizado| D
+  RS -. usa .-> S["shared/ (db · logger · http-client)"]
+  RP -. usa .-> S
+  RA -. usa .-> S
 ```
 
-Actualiza esta sección con las funcionalidades de tu producto (historia H2.1).
+> Las reglas de dependencia (`src/shared` no importa funcionalidades, las funcionalidades no importan `src/app`, cada funcionalidad define su `*.model.ts` y no existen carpetas de capas técnicas) se verifican en cada ejecución con `tests/unit/architecture.test.ts`.
