@@ -119,3 +119,74 @@ Construir un gráfico de serie temporal en Canvas/SVG capaz de renderizar miles 
 Riesgo: Lecturas de precios duplicadas o en monedas distintas (se mitigará normalizando los montos a una sola moneda base y validando valores positivos).
 
 Pregunta abierta: ¿Una alerta disparada debe desactivarse automáticamente o volver a avisar si el precio sube y vuelve a bajar?
+
+## 11. Modelo Entidad-Relación (H10.1)
+
+Diagrama Entidad-Relación normalizado para la base de datos PostgreSQL de **PrecioAlerta**, compuesto por 6 tablas e incluyendo la relación muchos a muchos (`N:M`) entre `products` y `tags` resuelta mediante la tabla puente `product_tags`.
+
+```mermaid
+erDiagram
+  stores ||--o{ products : "ofrece"
+  products ||--o{ price_history : "registra"
+  products ||--o{ alerts : "dispara"
+  products ||--o{ product_tags : "tiene"
+  tags ||--o{ product_tags : "clasifica"
+
+  stores {
+    int id PK
+    text name UK
+    text domain UK
+    text country_code
+    text currency
+    timestamptz created_at
+  }
+
+  products {
+    int id PK
+    int store_id FK
+    text name
+    text product_url UK
+    text category
+    numeric current_price
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  price_history {
+    int id PK
+    int product_id FK
+    numeric price
+    timestamptz recorded_at
+  }
+
+  alerts {
+    int id PK
+    int product_id FK
+    text user_email
+    numeric target_price
+    boolean triggered
+    timestamptz triggered_at
+    timestamptz created_at
+  }
+
+  tags {
+    int id PK
+    text name UK
+    text slug UK
+    text color
+    timestamptz created_at
+  }
+
+  product_tags {
+    int product_id PK,FK
+    int tag_id PK,FK
+    timestamptz assigned_at
+  }
+```
+
+### Resumen de relaciones
+
+- **`stores` → `products` (`1:N`):** una tienda puede ofrecer muchos productos monitoreados; cada producto pertenece a una única tienda mediante `store_id`.
+- **`products` → `price_history` (`1:N`):** cada producto acumula múltiples lecturas históricas de precio ordenadas por `recorded_at`.
+- **`products` → `alerts` (`1:N`):** un producto puede tener varias alertas configuradas con distintos precios objetivo (`target_price`).
+- **`products` ↔ `tags` (`N:M` mediante `product_tags`):** un producto puede tener múltiples etiquetas (por ejemplo, *oferta*, *tecnología*, *mínimo histórico*) y una misma etiqueta puede aplicarse a muchos productos. La clave primaria compuesta `(product_id, tag_id)` en `product_tags` evita asignaciones duplicadas.
