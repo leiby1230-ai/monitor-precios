@@ -16,6 +16,25 @@ export const ProductInput = z.object({
 
 export type ProductInput = z.infer<typeof ProductInput>;
 
+/** Datos parciales enviados en PATCH /api/products/:id (requiere al menos un campo). */
+export const ProductPatchInput = ProductInput.partial().refine(
+  (data) => Object.keys(data).length > 0,
+  'At least one field must be provided to update a product',
+);
+
+export type ProductPatchInput = z.infer<typeof ProductPatchInput>;
+
+/** Filtros y paginación admitidos en GET /api/products. */
+export const ProductListQuery = z.object({
+  category: z.string().trim().min(1).max(80).optional(),
+  storeId: z.coerce.number().int().positive().optional(),
+  search: z.string().trim().min(1).max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export type ProductListQuery = z.infer<typeof ProductListQuery>;
+
 /** Datos para registrar una nueva lectura de precio en el histórico. */
 export const PriceReadingInput = z.object({
   price: z.number().positive('Price must be greater than zero'),

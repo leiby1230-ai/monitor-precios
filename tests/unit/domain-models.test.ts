@@ -1,7 +1,12 @@
 // Pruebas unitarias de los esquemas Zod y tipos estrictos de stores, products y alerts.
 import { describe, expect, it } from 'vitest';
 import { AlertInput, AlertUpdateInput } from '../../src/alerts/alert.model.ts';
-import { PriceReadingInput, ProductInput } from '../../src/products/product.model.ts';
+import {
+  PriceReadingInput,
+  ProductInput,
+  ProductListQuery,
+  ProductPatchInput,
+} from '../../src/products/product.model.ts';
 import { StoreInput } from '../../src/stores/store.model.ts';
 
 describe('StoreInput', () => {
@@ -54,6 +59,18 @@ describe('ProductInput and PriceReadingInput', () => {
     ).toBe(false);
 
     expect(PriceReadingInput.safeParse({ price: 0 }).success).toBe(false);
+  });
+
+  it('validates partial PATCH payloads and list query defaults', () => {
+    expect(ProductPatchInput.parse({ currentPrice: 129.99 })).toEqual({ currentPrice: 129.99 });
+    expect(ProductPatchInput.safeParse({}).success).toBe(false);
+
+    expect(ProductListQuery.parse({})).toEqual({ limit: 200, offset: 0 });
+    expect(ProductListQuery.parse({ storeId: '2', limit: '25', offset: '5' })).toEqual({
+      storeId: 2,
+      limit: 25,
+      offset: 5,
+    });
   });
 });
 

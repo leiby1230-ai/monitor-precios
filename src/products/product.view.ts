@@ -32,6 +32,6 @@ export function renderProductList(container: HTMLElement, products: Product[]): 
 }
 
 export async function startProductView(container: HTMLElement, category?: string): Promise<void> {
-  const products = await productApi.list(category);
+  const products = await productApi.list(category ? { category } : {});
   renderProductList(container, products);
 }
